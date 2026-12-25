@@ -7,30 +7,25 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
-import net.minecraft.world.phys.Vec3;
 
 import java.util.function.Predicate;
 
 public class InstaCart implements ClientModInitializer {
     // Ticks, die der Bogen gespannt wird (20 Ticks = 1 Sekunde, mindestens 3)
-    private static final int CHARGE_TICKS = 4;
+    private static final int CHARGE_TICKS = 3;
 
     private KeyMapping key;
     private int step = -1;
-    private BlockHitResult target;
 
     @Override
     public void onInitializeClient() {
         key = KeyBindingHelper.registerKeyBinding(
-                new KeyMapping("key.instacart.run", InputConstants.Type.KEYSYM, InputConstants.KEY_G, KeyMapping.Category.MISC));
+                new KeyMapping("key.instacart.run", InputConstants.Type.KEYSYM, InputConstants.KEY_R, KeyMapping.Category.MISC));
         ClientTickEvents.START_CLIENT_TICK.register(this::tick);
     }
 
@@ -50,7 +45,6 @@ public class InstaCart implements ClientModInitializer {
             if (find(player, s -> s.is(Items.BOW)) < 0
                     || find(player, s -> s.is(ItemTags.RAILS)) < 0
                     || find(player, s -> s.is(Items.TNT_MINECART)) < 0) return;
-            target = hit;
             select(player, s -> s.is(Items.BOW));
             mc.options.keyUse.setDown(true);
             step = 0;
@@ -61,17 +55,16 @@ public class InstaCart implements ClientModInitializer {
         if (step == CHARGE_TICKS + 1) {
             mc.options.keyUse.setDown(false); // Pfeil abschiessen
         } else if (step == CHARGE_TICKS + 2) {
-            if (select(player, s -> s.is(ItemTags.RAILS))) {
-                mc.gameMode.useItemOn(player, InteractionHand.MAIN_HAND, target);
-            }
+            if (select(player, s -> s.is(ItemTags.RAILS))) rightClick(mc);
         } else if (step == CHARGE_TICKS + 3) {
-            if (select(player, s -> s.is(Items.TNT_MINECART))) {
-                BlockPos rail = target.getBlockPos().relative(target.getDirection());
-                mc.gameMode.useItemOn(player, InteractionHand.MAIN_HAND,
-                        new BlockHitResult(Vec3.atCenterOf(rail), Direction.UP, rail, false));
-            }
+            if (select(player, s -> s.is(Items.TNT_MINECART))) rightClick(mc);
             step = -1;
         }
+    }
+
+    // ein echter Klick auf deine "Benutzen"-Taste
+    private static void rightClick(Minecraft mc) {
+        KeyMapping.click(KeyBindingHelper.getBoundKeyOf(mc.options.keyUse));
     }
 
     private static int find(LocalPlayer player, Predicate<ItemStack> test) {
