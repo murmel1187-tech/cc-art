@@ -22,7 +22,9 @@ public class InstaCart implements ClientModInitializer {
     private static final int CHARGE_TICKS = 5;
 
     private KeyMapping key;
-    private int step = -1;
+    private int step = -1;      // -1 bereit, 0 spannen, 1 Schiene, 2 Lore
+    private int waited;
+    private boolean queued;     // Tastendruck waehrend eines Ablaufs merken
     private int charge;
     private float oldPitch, oldYaw;
 
@@ -35,15 +37,17 @@ public class InstaCart implements ClientModInitializer {
 
     private void tick(Minecraft mc) {
         LocalPlayer player = mc.player;
-        boolean pressed = false;
-        while (key.consumeClick()) pressed = true;
-        if (player == null || mc.gameMode == null) {
+        while (key.consumeClick()) queued = true;
+        if (player == null || mc.gameMode == null || !player.isAlive()) {
+            if (step >= 0) mc.options.keyUse.setDown(false);
             step = -1;
+            queued = false;
             return;
         }
 
         if (step < 0) {
-            if (!pressed) return;
+            if (!queued) return;
+            queued = false;
             if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
             // nur starten, wenn alles in der Hotbar liegt
             if (find(player, s -> s.is(Items.BOW)) < 0
@@ -53,20 +57,31 @@ public class InstaCart implements ClientModInitializer {
             aim(player, hit.getBlockPos().relative(hit.getDirection()));
             mc.options.keyUse.setDown(true);
             step = 0;
-            return;
-        }
-
-        step++;
-        if (step == charge + 1) {
-            mc.options.keyUse.setDown(false); // Pfeil abschiessen
-        } else if (step == charge + 2) {
-            player.setXRot(oldPitch); // Blick zurueck auf den Block
-            player.setYRot(oldYaw);
+            waited = 0;
+        } else if (step == 0) {
+            waited++;
+            // erst loslassen, wenn der Bogen wirklich lange genug gespannt ist
+            if (player.isUsingItem() && player.getTicksUsingItem() >= charge + 1) {
+                mc.options.keyUse.setDown(false); // Pfeil abschiessen
+                step = 1;
+            } else if (waited > 20) {             // z.B. keine Pfeile: abbrechen
+                mc.options.keyUse.setDown(false);
+                restoreView(player);
+                step = -1;
+            }
+        } else if (step == 1) {
+            restoreView(player);
             if (select(player, s -> s.is(ItemTags.RAILS))) rightClick(mc);
-        } else if (step == charge + 3) {
+            step = 2;
+        } else {
             if (select(player, s -> s.is(Items.TNT_MINECART))) rightClick(mc);
             step = -1;
         }
+    }
+
+    private void restoreView(LocalPlayer player) {
+        player.setXRot(oldPitch);
+        player.setYRot(oldYaw);
     }
 
     // zielt so, dass der Pfeil im Bogen dort landet, wo die Lore steht
