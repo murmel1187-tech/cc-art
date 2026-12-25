@@ -19,7 +19,7 @@ import java.util.function.Predicate;
 
 public class InstaCart implements ClientModInitializer {
     // Ticks, die der Bogen gespannt wird (20 Ticks = 1 Sekunde, mindestens 3)
-    private static final int CHARGE_TICKS = 3;
+    private static final int CHARGE_TICKS = 5;
 
     private KeyMapping key;
     private int step = -1;
@@ -80,29 +80,26 @@ public class InstaCart implements ClientModInitializer {
         float yaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90;
         player.setYRot(oldYaw + Mth.wrapDegrees(yaw - oldYaw));
 
-        // so kurz wie moeglich spannen, nur laenger wenn es sonst nicht reicht
-        for (charge = CHARGE_TICKS; charge < 20; charge++) {
-            double t = (charge + 1) / 20.0;
-            double speed = 3 * Math.min(1, (t * t + 2 * t) / 3);
-            for (double angle = -70; angle <= 45; angle += 0.25) {
-                double vx = speed * Math.cos(Math.toRadians(angle));
-                double vy = speed * Math.sin(Math.toRadians(angle));
-                double x = 0, y = 0;
-                int ticks = 0;
-                while (x + vx < distance && ticks < 60) {
-                    x += vx;
-                    y += vy;
-                    vx *= 0.99;
-                    vy = vy * 0.99 - 0.05;
-                    ticks++;
-                }
-                if (ticks >= 60) continue;
-                double hitY = y + vy * (distance - x) / vx;
-                // mindestens 3 Ticks Flugzeit, damit Schiene und Lore vorher stehen
-                if (hitY >= dy && ticks >= 3) {
-                    player.setXRot((float) -angle);
-                    return;
-                }
+        // immer gleich kurz spannen, nur der Winkel aendert sich
+        charge = CHARGE_TICKS;
+        double t = (charge + 1) / 20.0;
+        double speed = 3 * (t * t + 2 * t) / 3;
+        // flachster Winkel zuerst, der hoch genug ankommt
+        for (double angle = -70; angle <= 45; angle += 0.25) {
+            double vx = speed * Math.cos(Math.toRadians(angle));
+            double vy = speed * Math.sin(Math.toRadians(angle));
+            double x = 0, y = 0;
+            int ticks = 0;
+            while (x + vx < distance && ticks < 40) {
+                x += vx;
+                y += vy;
+                vx *= 0.99;
+                vy = vy * 0.99 - 0.05;
+                ticks++;
+            }
+            if (ticks < 40 && y + vy * (distance - x) / vx >= dy) {
+                player.setXRot((float) -angle);
+                return;
             }
         }
     }
