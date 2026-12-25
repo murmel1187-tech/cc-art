@@ -7,6 +7,8 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -21,6 +23,8 @@ public class InstaCart implements ClientModInitializer {
 
     private KeyMapping key;
     private int step = -1;
+    private int charge;
+    private float oldPitch, oldYaw;
 
     @Override
     public void onInitializeClient() {
@@ -46,19 +50,60 @@ public class InstaCart implements ClientModInitializer {
                     || find(player, s -> s.is(ItemTags.RAILS)) < 0
                     || find(player, s -> s.is(Items.TNT_MINECART)) < 0) return;
             select(player, s -> s.is(Items.BOW));
+            aim(player, hit.getBlockPos().relative(hit.getDirection()));
             mc.options.keyUse.setDown(true);
             step = 0;
             return;
         }
 
         step++;
-        if (step == CHARGE_TICKS + 1) {
+        if (step == charge + 1) {
             mc.options.keyUse.setDown(false); // Pfeil abschiessen
-        } else if (step == CHARGE_TICKS + 2) {
+        } else if (step == charge + 2) {
+            player.setXRot(oldPitch); // Blick zurueck auf den Block
+            player.setYRot(oldYaw);
             if (select(player, s -> s.is(ItemTags.RAILS))) rightClick(mc);
-        } else if (step == CHARGE_TICKS + 3) {
+        } else if (step == charge + 3) {
             if (select(player, s -> s.is(Items.TNT_MINECART))) rightClick(mc);
             step = -1;
+        }
+    }
+
+    // zielt so, dass der Pfeil im Bogen dort landet, wo die Lore steht
+    private void aim(LocalPlayer player, BlockPos rail) {
+        oldPitch = player.getXRot();
+        oldYaw = player.getYRot();
+        double dx = rail.getX() + 0.5 - player.getX();
+        double dz = rail.getZ() + 0.5 - player.getZ();
+        double dy = rail.getY() + 0.35 - (player.getEyeY() - 0.1);
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        float yaw = (float) Math.toDegrees(Math.atan2(dz, dx)) - 90;
+        player.setYRot(oldYaw + Mth.wrapDegrees(yaw - oldYaw));
+
+        // so kurz wie moeglich spannen, nur laenger wenn es sonst nicht reicht
+        for (charge = CHARGE_TICKS; charge < 20; charge++) {
+            double t = (charge + 1) / 20.0;
+            double speed = 3 * Math.min(1, (t * t + 2 * t) / 3);
+            for (double angle = -70; angle <= 45; angle += 0.25) {
+                double vx = speed * Math.cos(Math.toRadians(angle));
+                double vy = speed * Math.sin(Math.toRadians(angle));
+                double x = 0, y = 0;
+                int ticks = 0;
+                while (x + vx < distance && ticks < 60) {
+                    x += vx;
+                    y += vy;
+                    vx *= 0.99;
+                    vy = vy * 0.99 - 0.05;
+                    ticks++;
+                }
+                if (ticks >= 60) continue;
+                double hitY = y + vy * (distance - x) / vx;
+                // mindestens 3 Ticks Flugzeit, damit Schiene und Lore vorher stehen
+                if (hitY >= dy && ticks >= 3) {
+                    player.setXRot((float) -angle);
+                    return;
+                }
+            }
         }
     }
 
